@@ -219,7 +219,16 @@ do
   vim.cmd.colorscheme("miniautumn")
 
   vim.pack.add { gh 'stevearc/oil.nvim' }
-  require("oil").setup()
+  require("oil").setup({
+	  default_file_explorer = true,
+	  columns = {
+		  "icon",
+		  "permissions",
+		  "size",
+		  "mtime",
+	  },
+	  delete_to_trash = false,
+  })
   vim.keymap.set("n", "-", "<CMD>Oil<CR>", { desc = "Open parent directory" })
 
   -- Useful plugin to show you pending keybinds.
