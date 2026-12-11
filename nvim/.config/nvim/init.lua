@@ -142,6 +142,72 @@ do
     group = vim.api.nvim_create_augroup('kickstart-highlight-yank', { clear = true }),
     callback = function() vim.hl.hl_op {higroup='Visual', timeout=300} end,
   })
+
+  local group = vim.api.nvim_create_augroup("WildmenuTrigger", { clear = true })
+
+  vim.api.nvim_create_autocmd("CmdlineChanged", {
+    group = group,
+    pattern = { ":", "/", "?" },
+    callback = function()
+      vim.fn.wildtrigger()
+    end,
+  })
+  vim.opt.wildmode = { "noselect:lastused", "full" }
+  vim.opt.wildoptions = "pum"
+
+  local cache_dir = nil
+  local filescache = {}
+  local fd_cmd = vim.fn.executable("fd") == 1 and "fd" or "fdfind"
+
+  function _G.Find(arg, _)
+    local dir, query = arg:match("^(.*[/\\])([^/\\]*)$")
+    if not dir then
+      dir, query = ".", arg
+    end
+
+    local expanded_dir = vim.fn.expand(dir)
+    if vim.fn.isdirectory(expanded_dir) == 0 then
+      return {}
+    end
+
+    if cache_dir ~= expanded_dir then
+      cache_dir = expanded_dir
+      -- Remove "--max-depth", "1" if you want recursive search under the current dir
+      local entries = vim.fn.systemlist({
+        fd_cmd,
+        "--hidden",
+        "--exclude", ".git",
+        "--max-depth", "1",
+        "--color", "never",
+        "--base-directory", expanded_dir,
+      })
+      local prefix = dir == "." and "" or dir
+      filescache = vim.tbl_map(function(entry)
+        return prefix .. entry
+      end, entries)
+    end
+
+    return query == "" and filescache or vim.fn.matchfuzzy(filescache, arg)
+  end
+
+  vim.o.findfunc = "v:lua.Find"
+
+  vim.api.nvim_create_autocmd("CmdlineEnter", {
+    pattern = ":",
+    callback = function()
+      cache_dir = nil
+      filescache = {}
+    end,
+  })
+
+  vim.keymap.set("n", "<leader>ff", function()
+    local dir = vim.fn.expand("%:p:h")
+    if dir == "" then
+      dir = vim.fn.getcwd()
+    end
+    local sep = dir == "/" and "" or "/"
+    return ":find " .. vim.fn.fnameescape(dir) .. sep
+  end, { expr = true, desc = "Find file from current directory" })
 end
 
 --- Because most plugins are hosted on GitHub, you can use the helper
@@ -198,7 +264,7 @@ do
   -- - sr)'  - [S]urround [R]eplace [)] [']
   require('mini.surround').setup()
 
-  require('mini.cmdline').setup()
+  -- require('mini.cmdline').setup()
   -- require('vim._core.ui2').enable()
 
   -- Simple and easy statusline.
